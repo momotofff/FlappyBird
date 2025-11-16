@@ -1,6 +1,7 @@
 package com.momotoff.flappybird;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.os.Bundle;
 import android.view.Window;
@@ -14,15 +15,11 @@ public class GameActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        // Устанавливаем горизонтальную ориентацию
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
-
-        // Устанавливаем полноэкранный режим
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
                 WindowManager.LayoutParams.FLAG_FULLSCREEN);
         this.requestWindowFeature(Window.FEATURE_NO_TITLE);
 
-        // Создаем и устанавливаем GameView
         gameView = new GameView(this);
         setContentView(gameView);
     }
@@ -30,7 +27,6 @@ public class GameActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
-        // Останавливаем игру при паузе
         if (gameView != null) {
             gameView.pauseGame();
         }
@@ -39,7 +35,6 @@ public class GameActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        // Возобновляем игру при возврате
         if (gameView != null) {
             gameView.resumeGame();
         }
@@ -47,8 +42,16 @@ public class GameActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        // При нажатии назад возвращаемся в меню
         super.onBackPressed();
+        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+        finish();
+    }
+
+    // ДОБАВЬТЕ ЭТОТ МЕТОД - он вызывается из GameView
+    public void returnToMenu() {
+        Intent intent = new Intent(this, MainActivity.class);
+        startActivity(intent);
+        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
         finish();
     }
 }

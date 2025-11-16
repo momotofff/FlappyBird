@@ -6,6 +6,8 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Rect;
+import android.graphics.RectF;
+import android.util.DisplayMetrics;
 import android.view.MotionEvent;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
@@ -18,62 +20,118 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback {
     private Bird bird;
     private ArrayList<Balloon> balloons;
     private Random random;
-    private int gap = 400;
-    private int distance = 700;
+
+    private boolean isInitialized = false;
+
+    // Относительные размеры вместо абсолютных
+    private float gapRatio = 0.3f; // 30% высоты экрана
+    private float distanceRatio = 0.6f; // 60% ширины экрана
     private int score = 0;
     private boolean gameOver = false;
     private Paint scorePaint;
     private Paint gameOverPaint;
-    private Paint backButtonPaint;
+    private Paint buttonPaint;
+    private Paint panelPaint;
     private boolean isPaused = false;
-    private boolean showBackButton = false;
+    private boolean showMenuButtons = false;
 
     private long lastUpdateTime;
-    private static final long UPDATE_INTERVAL = 16; // 60 FPS
+    private static final long UPDATE_INTERVAL = 16;
 
     private TimeManager timeManager;
 
     // Переменные для анимированного фона
     private int backgroundOffset = 0;
-    private int backgroundSpeed = 8; // Увеличил скорость фона
+    private int backgroundSpeed;
+
+    // Области для кнопок
+    private Rect restartButtonRect;
+    private Rect menuButtonRect;
+
+    // Единый цвет для всего текста
+    private final int TEXT_COLOR = 0xFF2C3E50;
+
+    // Относительные размеры
+    private int screenWidth, screenHeight;
+    private float density;
+
+    @Override
+    protected void onSizeChanged(int w, int h, int oldw, int oldh)
+    {
+        super.onSizeChanged(w, h, oldw, oldh);
+        screenWidth = w;
+        screenHeight = h;
+
+        // Инициализируем только один раз при первом получении размеров
+        if (!isInitialized) {
+            initializeGame();
+            isInitialized = true;
+        }
+    }
+
+    private void initializeGame() {
+        // Оптимизированное масштабирование изображений
+        scaleImagesOptimized();
+
+        // Инициализация объектов с текущими изображениями
+        bird = new Bird(timeManager.getCurrentBird(), screenWidth, screenHeight);
+        balloons = new ArrayList<>();
+        random = new Random();
+        lastUpdateTime = System.currentTimeMillis();
+
+        // Инициализируем области кнопок
+        restartButtonRect = new Rect();
+        menuButtonRect = new Rect();
+
+        setupPaints();
+    }
 
     public GameView(Context context) {
         super(context);
+
+        // Получаем параметры экрана ДО инициализации
+        DisplayMetrics metrics = getResources().getDisplayMetrics();
+        screenWidth = metrics.widthPixels;
+        screenHeight = metrics.heightPixels;
+        density = metrics.density;
+
+        // Инициализируем скорость фона
+        backgroundSpeed = (int)(4 * density);
 
         getHolder().addCallback(this);
         thread = new MainThread(getHolder(), this);
 
         timeManager = new TimeManager(context);
 
-        // Оптимизированное масштабирование изображений
-        scaleImagesOptimized();
+        // Инициализируем области кнопок сразу
+        restartButtonRect = new Rect();
+        menuButtonRect = new Rect();
 
-        // Инициализация объектов
-        bird = new Bird(timeManager.getCurrentBird());
-        balloons = new ArrayList<>();
-        random = new Random();
-        lastUpdateTime = System.currentTimeMillis();
-
-        setupPaints();
         setFocusable(true);
     }
 
     private void scaleImagesOptimized() {
-        // Уменьшаем размеры для производительности
-        int screenWidth = getResources().getDisplayMetrics().widthPixels;
-        int screenHeight = getResources().getDisplayMetrics().heightPixels;
+        // Масштабируем изображения относительно размера экрана
+        int birdWidth = (int)(screenWidth * 0.08f); // 8% ширины экрана
+        int birdHeight = (int)(birdWidth * 0.7f); // Соотношение сторон
 
-        // Птица - оптимальный размер
-        timeManager.setBirdDay(Bitmap.createScaledBitmap(timeManager.getBirdDay(), 100, 70, true));
-        timeManager.setBirdNight(Bitmap.createScaledBitmap(timeManager.getBirdNight(), 100, 70, true));
+        int streetLightWidth = (int)(screenWidth * 0.1f); // 10% ширины экрана
+        int streetLightHeight = (int)(screenHeight * 0.4f); // 40% высоты экрана
 
-        // Фонарный столб - уменьшаем размер
-        timeManager.setStreetLightDay(Bitmap.createScaledBitmap(timeManager.getStreetLightDay(), 120, 400, true));
-        timeManager.setStreetLightNight(Bitmap.createScaledBitmap(timeManager.getStreetLightNight(), 120, 400, true));
+        int balloonWidth = (int)(screenWidth * 0.15f); // 15% ширины экрана
+        int balloonHeight = (int)(balloonWidth * 1.25f); // Соотношение сторон
 
-        // Воздушный шар - уменьшаем размер
-        timeManager.setBalloonDay(Bitmap.createScaledBitmap(timeManager.getBalloonDay(), 200, 250, true));
-        timeManager.setBalloonNight(Bitmap.createScaledBitmap(timeManager.getBalloonNight(), 200, 250, true));
+        // Птица
+        timeManager.setBirdDay(Bitmap.createScaledBitmap(timeManager.getBirdDay(), birdWidth, birdHeight, true));
+        timeManager.setBirdNight(Bitmap.createScaledBitmap(timeManager.getBirdNight(), birdWidth, birdHeight, true));
+
+        // Фонарный столб
+        timeManager.setStreetLightDay(Bitmap.createScaledBitmap(timeManager.getStreetLightDay(), streetLightWidth, streetLightHeight, true));
+        timeManager.setStreetLightNight(Bitmap.createScaledBitmap(timeManager.getStreetLightNight(), streetLightWidth, streetLightHeight, true));
+
+        // Воздушный шар
+        timeManager.setBalloonDay(Bitmap.createScaledBitmap(timeManager.getBalloonDay(), balloonWidth, balloonHeight, true));
+        timeManager.setBalloonNight(Bitmap.createScaledBitmap(timeManager.getBalloonNight(), balloonWidth, balloonHeight, true));
 
         // Оптимизируем фон
         Bitmap backgroundDay = timeManager.getBackgroundDay();
@@ -85,38 +143,66 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback {
     }
 
     private void setupPaints() {
+        // УВЕЛИЧЕННЫЕ размеры текста
+        int scoreTextSize = (int)(screenHeight * 0.06f);
+        int gameOverTextSize = (int)(screenHeight * 0.2f);
+        int buttonTextSize = (int)(screenHeight * 0.1f);
+
+        // Score Paint
         scorePaint = new Paint();
-        scorePaint.setColor(Color.WHITE);
-        scorePaint.setTextSize(50); // Уменьшил размер текста
+        scorePaint.setColor(TEXT_COLOR);
+        scorePaint.setTextSize(scoreTextSize);
         scorePaint.setAntiAlias(true);
-        scorePaint.setShadowLayer(2, 1, 1, Color.BLACK); // Уменьшил тень
+        scorePaint.setFakeBoldText(true); // Добавил жирность
+        scorePaint.setShadowLayer(5 * density, 3 * density, 3 * density, Color.BLACK); // Увеличил тень
 
+        // Game Over Paint
         gameOverPaint = new Paint();
-        gameOverPaint.setColor(Color.RED);
-        gameOverPaint.setTextSize(70); // Уменьшил размер текста
+        gameOverPaint.setColor(TEXT_COLOR);
+        gameOverPaint.setTextSize(gameOverTextSize);
         gameOverPaint.setAntiAlias(true);
-        gameOverPaint.setShadowLayer(2, 1, 1, Color.BLACK);
+        gameOverPaint.setFakeBoldText(true);
+        gameOverPaint.setShadowLayer(8 * density, 4 * density, 4 * density, Color.BLACK); // Увеличил тень
 
-        backButtonPaint = new Paint();
-        backButtonPaint.setColor(Color.BLUE);
-        backButtonPaint.setTextSize(40); // Уменьшил размер текста
-        backButtonPaint.setAntiAlias(true);
-        backButtonPaint.setShadowLayer(2, 1, 1, Color.BLACK);
+        // Button Paint
+        buttonPaint = new Paint();
+        buttonPaint.setColor(TEXT_COLOR);
+        buttonPaint.setTextSize(buttonTextSize);
+        buttonPaint.setAntiAlias(true);
+        buttonPaint.setFakeBoldText(true);
+        buttonPaint.setShadowLayer(5 * density, 3 * density, 3 * density, Color.BLACK); // Увеличил тень
+
+        // Panel Paint
+        panelPaint = new Paint();
+        panelPaint.setColor(0xE0FFFFFF);
+        panelPaint.setAntiAlias(true);
+
+        // Применяем шрифты
+        try {
+            FontManager.setMaruMonicaFont(scorePaint);
+            FontManager.setMaruMonicaFont(gameOverPaint);
+            FontManager.setMaruMonicaFont(buttonPaint);
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
     }
 
     @Override
     public void draw(Canvas canvas) {
         super.draw(canvas);
         if (canvas != null) {
-            // Очищаем канвас
+            // Минимальная очистка
             canvas.drawColor(Color.BLACK);
 
             drawBackgroundOptimized(canvas);
             drawGround(canvas);
 
-            // Рисуем объекты игры
-            for (Balloon balloon : balloons) {
-                balloon.draw(canvas, timeManager.isNightTime());
+            // Рисуем только видимые объекты
+            for (int i = 0; i < balloons.size(); i++) {
+                Balloon balloon = balloons.get(i);
+                if (balloon.getX() + balloon.getWidth() > 0) { // Только видимые
+                    balloon.draw(canvas, timeManager.isNightTime());
+                }
             }
 
             bird.draw(canvas);
@@ -127,62 +213,108 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback {
     private void drawBackgroundOptimized(Canvas canvas) {
         Bitmap background = timeManager.getCurrentBackground();
         if (background != null) {
-            // Исправленная логика анимации фона
-            int bgWidth = background.getWidth();
-            int bgHeight = background.getHeight();
-
-            // Первый экземпляр фона
             canvas.drawBitmap(background,
-                    new Rect(0, 0, bgWidth, bgHeight),
-                    new Rect(backgroundOffset, 0, backgroundOffset + getWidth(), getHeight()),
+                    new Rect(0, 0, background.getWidth(), background.getHeight()),
+                    new Rect(backgroundOffset, 0, backgroundOffset + screenWidth, screenHeight),
                     null);
 
-            // Второй экземпляр фона для бесшовности
-            int secondBgOffset = backgroundOffset + getWidth();
+            int secondBgOffset = backgroundOffset + screenWidth;
             canvas.drawBitmap(background,
-                    new Rect(0, 0, bgWidth, bgHeight),
-                    new Rect(secondBgOffset, 0, secondBgOffset + getWidth(), getHeight()),
+                    new Rect(0, 0, background.getWidth(), background.getHeight()),
+                    new Rect(secondBgOffset, 0, secondBgOffset + screenWidth, screenHeight),
                     null);
 
-            // Третий экземпляр на случай быстрой скорости
-            int thirdBgOffset = backgroundOffset + getWidth() * 2;
+            int thirdBgOffset = backgroundOffset + screenWidth * 2;
             canvas.drawBitmap(background,
-                    new Rect(0, 0, bgWidth, bgHeight),
-                    new Rect(thirdBgOffset, 0, thirdBgOffset + getWidth(), getHeight()),
+                    new Rect(0, 0, background.getWidth(), background.getHeight()),
+                    new Rect(thirdBgOffset, 0, thirdBgOffset + screenWidth, screenHeight),
                     null);
         } else {
-            // Фолбэк если фон не загрузился
             Paint backgroundPaint = new Paint();
             if (timeManager.isDayTime()) {
                 backgroundPaint.setColor(Color.rgb(135, 206, 235));
             } else {
                 backgroundPaint.setColor(Color.rgb(20, 20, 40));
             }
-            canvas.drawRect(0, 0, getWidth(), getHeight(), backgroundPaint);
+            canvas.drawRect(0, 0, screenWidth, screenHeight, backgroundPaint);
         }
     }
 
     private void drawGround(Canvas canvas) {
         Paint groundPaint = new Paint();
-        groundPaint.setColor(Color.rgb(80, 80, 80)); // Упрощенный цвет
-        canvas.drawRect(0, getHeight() - 40, getWidth(), getHeight(), groundPaint);
+        groundPaint.setColor(Color.rgb(80, 80, 80)); // Серый цвет земли
+
+        // Рисуем землю внизу экрана
+        int groundHeight = (int)(screenHeight * 0.01f); // 1% высоты экрана для земли
+        canvas.drawRect(0, screenHeight - groundHeight, screenWidth, screenHeight, groundPaint);
     }
 
     private void drawUIOptimized(Canvas canvas) {
-        // Упрощенный UI
-        canvas.drawText("" + score, getWidth()/2 - 20, 80, scorePaint);
+        // Счет
+        String scoreText = "" + score;
+        float scoreTextWidth = scorePaint.measureText(scoreText);
+        int scoreX = (int)(screenWidth / 2 - scoreTextWidth / 2);
+        int scoreY = (int)(screenHeight * 0.1f);
+        canvas.drawText(scoreText, scoreX, scoreY, scorePaint);
 
         if (gameOver) {
-            canvas.drawText("Game Over", getWidth()/2 - 140, getHeight()/2, gameOverPaint);
-            canvas.drawText("Tap to restart", getWidth()/2 - 120, getHeight()/2 + 70, scorePaint);
+            // ТАКАЯ ЖЕ панель как в главном меню - узкая и высокая
+            int panelWidth = (int)(screenWidth * 0.5f); // 50% ширины как в меню
+            int panelHeight = (int)(screenHeight * 0.8f); // 80% высоты как в меню
+            int panelX = (screenWidth - panelWidth) / 2;
+            int panelY = (screenHeight - panelHeight) / 2;
+
+            RectF panelRect = new RectF(panelX, panelY, panelX + panelWidth, panelY + panelHeight);
+            canvas.drawRoundRect(panelRect, 30 * density, 30 * density, panelPaint);
+
+            // Game Over текст
+            String gameOverText = "GAME OVER";
+            float gameOverWidth = gameOverPaint.measureText(gameOverText);
+            int gameOverX = (int)(screenWidth / 2 - gameOverWidth / 2);
+            int gameOverY = panelY + (int)(panelHeight * 0.3f); // Такая же позиция как заголовок в меню
+            canvas.drawText(gameOverText, gameOverX, gameOverY, gameOverPaint);
+
+            // Кнопка рестарта
+            String restartText = "TAP TO RESTART";
+            float restartTextWidth = buttonPaint.measureText(restartText);
+            int restartX = (int)(screenWidth / 2 - restartTextWidth / 2);
+            int restartY = panelY + (int)(panelHeight * 0.6f); // Такая же позиция как старт в меню
+            canvas.drawText(restartText, restartX, restartY, buttonPaint);
+
+            // Область кнопки рестарта
+            int buttonPadding = (int)(25 * density);
+            restartButtonRect.set(restartX - buttonPadding, restartY - (int)(45 * density),
+                    restartX + (int)restartTextWidth + buttonPadding, restartY + (int)(25 * density));
+
+            // Кнопка выхода в меню
+            String menuText = "BACK TO MENU";
+            float menuTextWidth = buttonPaint.measureText(menuText);
+            int menuX = (int)(screenWidth / 2 - menuTextWidth / 2);
+            int menuY = panelY + (int)(panelHeight * 0.8f); // Такая же позиция как выход в меню
+            canvas.drawText(menuText, menuX, menuY, buttonPaint);
+
+            // Область кнопки меню
+            menuButtonRect.set(menuX - buttonPadding, menuY - (int)(45 * density),
+                    menuX + (int)menuTextWidth + buttonPadding, menuY + (int)(25 * density));
+
+            showMenuButtons = true;
         }
 
         if (isPaused && !gameOver) {
             Paint pausePaint = new Paint();
-            pausePaint.setColor(Color.BLUE);
-            pausePaint.setTextSize(80);
+            pausePaint.setColor(TEXT_COLOR);
+            pausePaint.setTextSize((int)(screenHeight * 0.12f));
             pausePaint.setAntiAlias(true);
-            canvas.drawText("PAUSED", getWidth()/2 - 100, getHeight()/2, pausePaint);
+            pausePaint.setFakeBoldText(true);
+            pausePaint.setShadowLayer(5 * density, 3 * density, 3 * density, Color.BLACK);
+            try {
+                FontManager.setMaruMonicaFont(pausePaint);
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+            String pauseText = "PAUSED";
+            float pauseWidth = pausePaint.measureText(pauseText);
+            canvas.drawText(pauseText, screenWidth / 2 - pauseWidth/2, screenHeight/2, pausePaint);
         }
     }
 
@@ -192,22 +324,19 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback {
             long elapsedTime = currentTime - lastUpdateTime;
 
             if (elapsedTime >= UPDATE_INTERVAL) {
-                // Обновляем анимацию фона (исправленная логика)
                 backgroundOffset -= backgroundSpeed;
-
-                // Сбрасываем смещение когда фон полностью ушел за экран
-                if (backgroundOffset <= -getWidth() * 2) {
+                if (backgroundOffset <= -screenWidth * 2) {
                     backgroundOffset = 0;
                 }
 
-                // Обновляем графику объектов если время изменилось
                 updateObjectsGraphics();
-
-                // Обновляем птицу
                 bird.update();
 
                 // Генерация препятствий
-                if (balloons.isEmpty() || balloons.get(balloons.size() - 1).getX() < getWidth() - distance) {
+                int gap = (int)(screenHeight * gapRatio);
+                int distance = (int)(screenWidth * distanceRatio);
+
+                if (balloons.isEmpty() || balloons.get(balloons.size() - 1).getX() < screenWidth - distance) {
                     createBalloon();
                 }
 
@@ -216,13 +345,12 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback {
                     Balloon balloon = balloons.get(i);
                     balloon.update();
 
-                    // Обновляем графику шара
                     balloon.updateBitmaps(timeManager.getCurrentStreetLight(), timeManager.getCurrentBalloon());
 
-                    // Проверка столкновений
-                    if (balloon.collides(bird)) {
+                    // Проверка столкновений с препятствиями
+                    if (balloon.collides(bird.getX(), bird.getY(), bird.getRadius())) {
                         gameOver = true;
-                        showBackButton = true;
+                        showMenuButtons = true;
                         break;
                     }
 
@@ -238,10 +366,10 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback {
                     }
                 }
 
-                // Проверка земли
-                if (bird.getY() + bird.getRadius() > getHeight() - 40) {
+                // ПРОСТАЯ ПРОВЕРКА СТОЛКНОВЕНИЯ С ЗЕМЛЕЙ - нижний край экрана
+                if (bird.getY() + bird.getRadius() >= screenHeight) {
                     gameOver = true;
-                    showBackButton = true;
+                    showMenuButtons = true;
                 }
 
                 lastUpdateTime = currentTime;
@@ -250,13 +378,13 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback {
     }
 
     private void updateObjectsGraphics() {
-        // Обновляем изображение птицы если время изменилось
         bird.updateBitmap(timeManager.getCurrentBird());
     }
 
     private void createBalloon() {
-        int balloonHeight = random.nextInt(getHeight()/2) + 200;
-        balloons.add(new Balloon(getWidth(), balloonHeight, gap, getHeight(),
+        int gap = (int)(screenHeight * gapRatio);
+        int balloonHeight = random.nextInt(screenHeight/3) + (int)(screenHeight * 0.2f);
+        balloons.add(new Balloon(screenWidth, balloonHeight, gap, screenHeight,
                 timeManager.getCurrentStreetLight(), timeManager.getCurrentBalloon()));
     }
 
@@ -268,7 +396,10 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback {
     }
 
     @Override
-    public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {}
+    public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+        screenWidth = width;
+        screenHeight = height;
+    }
 
     @Override
     public void surfaceDestroyed(SurfaceHolder holder) {
@@ -296,7 +427,39 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback {
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         if (event.getAction() == MotionEvent.ACTION_DOWN) {
-            if (gameOver) {
+            int x = (int) event.getX();
+            int y = (int) event.getY();
+
+            // Отладочный вывод
+            android.util.Log.d("GameView", "Touch at: " + x + ", " + y);
+            android.util.Log.d("GameView", "Menu button area: " + menuButtonRect.toString());
+            android.util.Log.d("GameView", "Game over: " + gameOver + ", Show buttons: " + showMenuButtons);
+
+            if (gameOver && showMenuButtons) {
+                if (menuButtonRect.contains(x, y)) {
+                    android.util.Log.d("GameView", "BACK TO MENU button clicked");
+                    ((GameActivity) getContext()).returnToMenu();
+                    return true;
+                }
+
+                int panelWidth = (int)(screenWidth * 0.5f);
+                int panelHeight = (int)(screenHeight * 0.8f);
+                int panelX = (screenWidth - panelWidth) / 2;
+                int panelY = (screenHeight - panelHeight) / 2;
+
+                if (restartButtonRect.contains(x, y)) {
+                    android.util.Log.d("GameView", "TAP TO RESTART button clicked");
+                    resetGame();
+                    return true;
+                }
+
+                // Клик по панели (но не по кнопкам)
+                if (x > panelX && x < panelX + panelWidth && y > panelY && y < panelY + panelHeight) {
+                    android.util.Log.d("GameView", "Panel area clicked - restarting");
+                    resetGame();
+                    return true;
+                }
+            } else if (gameOver) {
                 resetGame();
             } else {
                 bird.jump();
@@ -307,11 +470,11 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback {
     }
 
     private void resetGame() {
-        bird = new Bird(timeManager.getCurrentBird());
+        bird = new Bird(timeManager.getCurrentBird(), screenWidth, screenHeight);
         balloons.clear();
         score = 0;
         gameOver = false;
-        showBackButton = false;
+        showMenuButtons = false;
         isPaused = false;
         lastUpdateTime = System.currentTimeMillis();
         backgroundOffset = 0;

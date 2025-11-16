@@ -22,53 +22,38 @@ public class MainThread extends Thread {
     @Override
     public void run() {
         long startTime;
-        long timeMillis;
-        long waitTime;
-        long totalTime = 0;
-        int frameCount = 0;
+        long updateDuration;
+        long sleepTime;
 
         while (running) {
             startTime = System.nanoTime();
-            Canvas canvas = null;
 
+            // Оптимизированный рендеринг
+            Canvas canvas = null;
             try {
                 canvas = surfaceHolder.lockCanvas();
-                synchronized (surfaceHolder) {
-                    gameView.update();
-                    gameView.draw(canvas);
-                }
-            } catch (Exception e) {
-                e.printStackTrace();
-            } finally {
                 if (canvas != null) {
-                    try {
-                        surfaceHolder.unlockCanvasAndPost(canvas);
-                    } catch (Exception e) {
-                        e.printStackTrace();
+                    synchronized (surfaceHolder) {
+                        gameView.update();
+                        gameView.draw(canvas);
                     }
                 }
-            }
-
-            timeMillis = (System.nanoTime() - startTime) / 1000000;
-            waitTime = OPTIMAL_TIME / 1000000 - timeMillis;
-
-            try {
-                if (waitTime > 0) {
-                    sleep(waitTime);
+            } finally {
+                if (canvas != null) {
+                    surfaceHolder.unlockCanvasAndPost(canvas);
                 }
-            } catch (InterruptedException e) {
-                e.printStackTrace();
             }
 
-            totalTime += System.nanoTime() - startTime;
-            frameCount++;
+            // Точный контроль FPS
+            updateDuration = System.nanoTime() - startTime;
+            sleepTime = (OPTIMAL_TIME - updateDuration) / 1000000;
 
-            // Логирование FPS (можно убрать в релизе)
-            if (frameCount == MAX_FPS) {
-                double averageFPS = 1000.0 / ((totalTime / frameCount) / 1000000.0);
-                frameCount = 0;
-                totalTime = 0;
-                // Log.d("FPS", "Average FPS: " + averageFPS);
+            if (sleepTime > 0) {
+                try {
+                    sleep(sleepTime);
+                } catch (InterruptedException e) {
+                    // Игнорируем
+                }
             }
         }
     }
