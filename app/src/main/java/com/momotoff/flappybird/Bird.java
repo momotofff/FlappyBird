@@ -1,32 +1,37 @@
 package com.momotoff.flappybird;
 
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
-import android.graphics.Color;
-import android.graphics.Paint;
 
 public class Bird {
     private int x, y;
-    private int radius;
+    private int width, height;
     private float velocity;
     private float gravity;
     private float jumpStrength;
+    private Bitmap birdBitmap;
 
-    public Bird() {
-        radius = 30;
+    public Bird(Bitmap birdBitmap) {
+        updateBitmap(birdBitmap);
         x = 200;
         y = 300;
         velocity = 0;
-        gravity = 0.5f; // Уменьшил гравитацию
-        jumpStrength = -12f; // Уменьшил силу прыжка
+        gravity = 1.2f; // Сильная гравитация
+        jumpStrength = -20f; // Сильный прыжок
+    }
+
+    public void updateBitmap(Bitmap newBitmap) {
+        this.birdBitmap = newBitmap;
+        this.width = birdBitmap.getWidth();
+        this.height = birdBitmap.getHeight();
     }
 
     public void update() {
         velocity += gravity;
         y += velocity;
 
-        // Ограничение, чтобы птица не улетела слишком высоко
-        if (y < radius) {
-            y = radius;
+        if (y < height/2) {
+            y = height/2;
             velocity = 0;
         }
     }
@@ -36,20 +41,10 @@ public class Bird {
     }
 
     public void draw(Canvas canvas) {
-        Paint paint = new Paint();
-        paint.setColor(Color.YELLOW);
-        canvas.drawCircle(x, y, radius, paint);
-
-        // Глаз птицы
-        paint.setColor(Color.BLACK);
-        canvas.drawCircle(x + 10, y - 6, 5, paint);
-
-        // Клюв
-        paint.setColor(Color.rgb(255, 165, 0));
-        canvas.drawRect(x + 20, y - 3, x + 30, y + 3, paint);
+        canvas.drawBitmap(birdBitmap, x, y - height/2, null);
     }
 
-    public int getX() { return x; }
+    public int getX() { return x + width/2; }
     public int getY() { return y; }
-    public int getRadius() { return radius; }
+    public int getRadius() { return Math.max(width, height) / 2; }
 }
