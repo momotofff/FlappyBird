@@ -2,6 +2,7 @@ package com.momotoff.flappybird;
 
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Matrix;
 
 public class Bird {
     private int x, y;
@@ -10,16 +11,25 @@ public class Bird {
     private float gravity;
     private float jumpStrength;
     private Bitmap birdBitmap;
+    private float rotation = 0;
+    private int screenWidth, screenHeight;
 
-    public Bird(Bitmap birdBitmap) {
+    public Bird(Bitmap birdBitmap, int screenWidth, int screenHeight) {
+        this.screenWidth = screenWidth;
+        this.screenHeight = screenHeight;
         updateBitmap(birdBitmap);
-        x = 200;
-        y = 300;
+
+        // Адаптивная начальная позиция
+        x = screenWidth / 4; // 25% от ширины экрана
+        y = screenHeight / 2; // Центр по высоте
+
+        // Адаптивная физика
+        gravity = 3.0f * (screenHeight / 1920f); // Нормализовано для FullHD
+        jumpStrength = -35f * (screenHeight / 1920f);
         velocity = 0;
-        gravity = 1.2f; // Сильная гравитация
-        jumpStrength = -20f; // Сильный прыжок
     }
 
+    // ... остальные методы без изменений
     public void updateBitmap(Bitmap newBitmap) {
         this.birdBitmap = newBitmap;
         this.width = birdBitmap.getWidth();
@@ -29,6 +39,10 @@ public class Bird {
     public void update() {
         velocity += gravity;
         y += velocity;
+
+        rotation = velocity * 2;
+        if (rotation > 30) rotation = 30;
+        if (rotation < -30) rotation = -30;
 
         if (y < height/2) {
             y = height/2;
@@ -41,7 +55,10 @@ public class Bird {
     }
 
     public void draw(Canvas canvas) {
-        canvas.drawBitmap(birdBitmap, x, y - height/2, null);
+        Matrix matrix = new Matrix();
+        matrix.postTranslate(x, y - height/2);
+        matrix.postRotate(rotation, x + width/2, y);
+        canvas.drawBitmap(birdBitmap, matrix, null);
     }
 
     public int getX() { return x + width/2; }
